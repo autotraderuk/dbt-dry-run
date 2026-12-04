@@ -249,6 +249,32 @@ def test_append_handler_raises_schema_change_exception_when_nested_field_is_remo
     )
 
 
+def test_append_handler_retains_top_level_struct_when_it_is_removed() -> None:
+    target_table = Table(
+        fields=[
+            TableField(
+                name="struct_col",
+                type=BigQueryFieldType.STRUCT,
+                fields=[TableField(name="field_1", type=BigQueryFieldType.STRING)],
+            ),
+            TableField(name="col_1", type=BigQueryFieldType.STRING),
+        ]
+    )
+    model_table = Table(
+        fields=[TableField(name="col_1", type=BigQueryFieldType.STRING)]
+    )
+    dry_run_result = DryRunResult(
+        node=A_NODE,
+        status=DryRunStatus.SUCCESS,
+        table=model_table,
+        exception=None,
+    )
+
+    actual_result = append_new_columns_handler(dry_run_result, target_table)
+
+    assert actual_result.table == target_table
+
+
 def test_sync_handler_removes_top_level_columns() -> None:
     model_table = Table(
         fields=[
@@ -392,6 +418,32 @@ def test_sync_handler_raises_schema_change_exception_when_nested_field_is_remove
         str(exc_info.value)
         == "Field 'struct_col.removed_field' has been removed from a nested column"
     )
+
+
+def test_sync_handler_removes_top_level_struct() -> None:
+    target_table = Table(
+        fields=[
+            TableField(
+                name="struct_col",
+                type=BigQueryFieldType.STRUCT,
+                fields=[TableField(name="field_1", type=BigQueryFieldType.STRING)],
+            ),
+            TableField(name="col_1", type=BigQueryFieldType.STRING),
+        ]
+    )
+    model_table = Table(
+        fields=[TableField(name="col_1", type=BigQueryFieldType.STRING)]
+    )
+    dry_run_result = DryRunResult(
+        node=A_NODE,
+        status=DryRunStatus.SUCCESS,
+        table=model_table,
+        exception=None,
+    )
+
+    actual_result = sync_all_columns_handler(dry_run_result, target_table)
+
+    assert actual_result.table == model_table
 
 
 def test_sync_handler_preserves_existing_column_order() -> None:
@@ -562,6 +614,35 @@ def test_fail_handler_should_fail_when_schema_changes() -> None:
     assert actual_result.exception is not None
     assert "Fields added" in str(actual_result.exception)
     assert "Fields removed" in str(actual_result.exception)
+
+
+def test_fail_handler_should_fail_when_top_level_struct_is_removed() -> None:
+    model_table = Table(
+        fields=[TableField(name="col_1", type=BigQueryFieldType.STRING)]
+    )
+    target_table = Table(
+        fields=[
+            TableField(
+                name="struct_col",
+                type=BigQueryFieldType.STRUCT,
+                fields=[TableField(name="field_1", type=BigQueryFieldType.STRING)],
+            ),
+            TableField(name="col_1", type=BigQueryFieldType.STRING),
+        ]
+    )
+    dry_run_result = DryRunResult(
+        node=A_NODE,
+        status=DryRunStatus.SUCCESS,
+        table=model_table,
+        exception=None,
+    )
+
+    actual_result = fail_handler(dry_run_result, target_table)
+
+    assert actual_result.status == DryRunStatus.FAILURE
+    assert actual_result.table is None
+    assert actual_result.exception is not None
+    assert "struct_col" in str(actual_result.exception)
 
 
 def test_fail_handler_should_not_fail_when_schema_is_unchanged() -> None:
