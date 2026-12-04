@@ -3,6 +3,7 @@ from integration.utils import (
     assert_report_node_has_columns,
     get_report_node_by_id,
     assert_node_failed_with_error,
+    assert_node_was_successful,
     assert_report_produced,
     assert_report_node_has_columns_in_order,
 )
@@ -84,6 +85,50 @@ def test_struct_column_sync_all_columns_raises_error_if_nested_field_is_removed(
         )
 
 
+def test_sync_all_columns_removes_top_level_struct(
+    compiled_project: ProjectContext,
+) -> None:
+    node_id = "model.test_incremental.struct_column_remove_top_level_field_sync"
+    manifest_node = compiled_project.manifest.nodes[node_id]
+    columns = [
+        "my_struct STRUCT<my_string_1 STRING, my_string_2 STRING>",
+        "my_string STRING",
+    ]
+    with compiled_project.create_state(manifest_node, columns):
+        run_result = compiled_project.dry_run()
+        assert_report_produced(run_result)
+        report = run_result.get_report()
+        assert_node_was_successful(report, node_id)
+        report_node = get_report_node_by_id(report, node_id)
+        assert_report_node_has_columns(report_node, {"my_string"})
+
+
+def test_append_new_columns_retains_removed_top_level_struct(
+    compiled_project: ProjectContext,
+) -> None:
+    node_id = "model.test_incremental.struct_column_remove_top_level_field_append"
+    manifest_node = compiled_project.manifest.nodes[node_id]
+    columns = [
+        "my_struct STRUCT<my_string_1 STRING, my_string_2 STRING>",
+        "my_string STRING",
+    ]
+    with compiled_project.create_state(manifest_node, columns):
+        run_result = compiled_project.dry_run()
+        assert_report_produced(run_result)
+        report = run_result.get_report()
+        assert_node_was_successful(report, node_id)
+        report_node = get_report_node_by_id(report, node_id)
+        assert_report_node_has_columns(
+            report_node,
+            {
+                "my_struct",
+                "my_struct.my_string_1",
+                "my_struct.my_string_2",
+                "my_string",
+            },
+        )
+
+
 def test_fail_handler_raises_exception_if_top_level_fields_are_removed(
     compiled_project: ProjectContext,
 ) -> None:
@@ -104,6 +149,30 @@ def test_fail_handler_raises_exception_if_top_level_fields_are_removed(
         assert "Incremental model has changed schemas." in top_level_output
         assert "Fields removed:" in top_level_output
         assert "removed_col" in top_level_output
+
+
+def test_fail_handler_raises_exception_if_top_level_struct_is_removed(
+    compiled_project: ProjectContext,
+) -> None:
+    node_id = "model.test_incremental.fail_handler_remove_top_level_struct"
+    manifest_node = compiled_project.manifest.nodes[node_id]
+    columns = [
+        "my_struct STRUCT<kept_field STRING, removed_field STRING>",
+        "my_string STRING",
+    ]
+    with compiled_project.create_state(manifest_node, columns):
+        run_result = compiled_project.dry_run()
+        assert_report_produced(run_result)
+        assert_node_failed_with_error(
+            run_result.get_report(),
+            node_id,
+            "SchemaChangeException",
+        )
+        output = run_result.process.stdout.decode(
+            "utf-8"
+        ) + run_result.process.stderr.decode("utf-8")
+        assert "Fields removed:" in output
+        assert "my_struct" in output
 
 
 def test_fail_handler_raises_exception_if_nested_fields_are_removed(
