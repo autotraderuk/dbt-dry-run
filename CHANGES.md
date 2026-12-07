@@ -1,5 +1,11 @@
 ## Changelog
 
+# dbt-dry-run v0.10.3
+
+## Bugfixes
+
+Fix issue where top-level STRUCT column removals incorrectly fails dry run validation.
+
 # dbt-dry-run v0.10.2
 
 ## Bugfixes

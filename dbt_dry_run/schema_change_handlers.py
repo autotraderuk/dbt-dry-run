@@ -107,12 +107,14 @@ def _assert_no_nested_fields_removed(
     new_field_paths = set(
         new_field.path for new_field in new_fields_with_flattened_path
     )
+    new_top_level_field_names = {field.name for field in new_fields}
 
     for field in existing_fields_with_flattened_path:
         if (
             field.path is not None
             and field.path not in new_field_paths
             and not field.is_top_level
+            and field.path[0] in new_top_level_field_names
         ):
             raise SchemaChangeException(
                 f"Field '{'.'.join(field.path)}' has been removed from a nested column"
